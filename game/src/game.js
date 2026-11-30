@@ -89,6 +89,7 @@ export function createGame(seed) {
     surgeHits: 0,
     surgeDanger: 0,
     coverShowcase: false,
+    placedCells: new Set(),
   };
 
   function chooseSpawn() {
@@ -145,6 +146,7 @@ export function createGame(seed) {
       surgeClock: 0,
       surgeCount: 0,
       coverShowcase: false,
+      placedCells: new Set(),
     });
     particles.clear();
     follow(1);
@@ -191,6 +193,20 @@ export function createGame(seed) {
   function flipGravity(source) {
     run.gravity *= -1;
     run.gravityTimer = GRAVITY_PERIOD;
+    for (const key of Array.from(run.placedCells)) {
+      const x = key % world.width;
+      const y = Math.floor(key / world.width);
+      if (!HOTBAR.includes(world.get(x, y))) {
+        run.placedCells.delete(key);
+        continue;
+      }
+      const supportY = y + (run.gravity > 0 ? 1 : -1);
+      const support = world.get(x, supportY);
+      if (support === AIR || supportY < 0 || supportY >= world.height) {
+        world.set(x, y, RUBBLE);
+        run.placedCells.delete(key);
+      }
+    }
     run.flips += 1;
     run.shake = Math.max(run.shake, 1);
     run.flipFlash = 1;
@@ -232,6 +248,7 @@ export function createGame(seed) {
   function breakCell(cx, cy) {
     const id = world.dig(cx, cy);
     if (id === AIR) return;
+    run.placedCells.delete(cy * world.width + cx);
     run.dug += 1;
     const wx = cx + 0.5;
     const wy = cy + 0.5;
@@ -322,6 +339,8 @@ export function createGame(seed) {
     }
     if (!player.reaches(cx, cy) || player.overlaps(cx, cy)) return false;
     if (!world.place(cx, cy, id)) return false;
+    if (!world.place(cx, cy, id)) return false;
+    run.placedCells.add(cy * world.width + cx);
     run.stock[id] -= 1;
     run.placed += 1;
     addScore(POINTS.place);
