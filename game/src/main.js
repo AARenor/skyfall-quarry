@@ -134,6 +134,10 @@ function runGame() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && game.run.mode === MODE_PLAY) game.run.mode = MODE_PAUSED;
   });
+  window.addEventListener('blur', () => {
+    if (game.run.mode === MODE_PLAY) game.run.mode = MODE_PAUSED;
+    input.clearClicks();
+  });
   requestAnimationFrame(frame);
 }
 

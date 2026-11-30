@@ -1205,6 +1205,11 @@ export function createRenderer(canvas) {
 
   /** Paint the whole frame for `game` in its mode; `best` is the best score kept so far. */
   function draw(game, mouse, best) {
+    // Canvas state is shared between the world, HUD and cards: start every frame clean.
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
     const shake = game.run.shake;
     const cam = {
       x: game.camera.x + (shake > 0 ? Math.sin(game.run.elapsed * 73) * shake * 7 : 0),
