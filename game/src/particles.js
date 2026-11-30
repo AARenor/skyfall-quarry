@@ -139,5 +139,21 @@ export function createParticles(seed) {
     g.globalAlpha = 1;
   }
 
-  return { list, spawn, block, spark, ring, flipBurst, mote, update, draw, clear: () => list.splice(0) };
+  function sparkBurst(x, y, head, tail, count = 22, speed = 6) {
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2 + random() * 0.25;
+      const s = speed * (0.5 + random() * 0.9);
+      spawn(x, y, {
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        life: 0.6 + random() * 0.9,
+        size: 2 + Math.floor(random() * 3),
+        color: i % 3 === 0 ? tail : head,
+        glow: true,
+        drag: 0.9,
+      });
+    }
+  }
+
+  return { list, spawn, block, spark, ring, flipBurst, mote, sparkBurst, update, draw, clear: () => list.splice(0) };
 }

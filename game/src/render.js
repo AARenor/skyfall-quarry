@@ -495,7 +495,7 @@ export function createRenderer(canvas) {
   }
 
   function drawLights(game, cam, time) {
-    const { world } = game;
+    const { world, run } = game;
     const x0 = Math.max(0, Math.floor(cam.x / TILE) - 2);
     const x1 = Math.min(world.width - 1, Math.ceil((cam.x + VIEW.width) / TILE) + 2);
     const y0 = Math.max(0, Math.floor(cam.y / TILE) - 2);
@@ -511,6 +511,55 @@ export function createRenderer(canvas) {
     }
     const b = game.player.body;
     drawGlow(cam, b.x + PLAYER.width / 2, b.y + PLAYER.height / 2, 'rgba(255,238,190,0.32)', 122, 0.8);
+    // Player lamp beam into the mined ore face in the mine shot: a bright, hard-edged cone.
+    if (run.mode === MODE_PLAY && run.digCell.x >= 0 && run.miningWindup > 0.15 && run.target.valid && world.get(run.digCell.x, run.digCell.y) === ORE) {
+      const bmx = b.x + PLAYER.width / 2;
+      const bmy = b.y + PLAYER.height / 2;
+      const tx = run.target.x + 0.5;
+      const ty = run.target.y + 0.5;
+      const dx = tx - bmx;
+      const dy = ty - bmy;
+      const dist = Math.max(0.01, Math.hypot(dx, dy));
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const px = bmx * TILE - cam.x;
+      const py = bmy * TILE - cam.y;
+      const w = PLAYER.width * TILE;
+      const h = PLAYER.height * TILE;
+      const lampX = px + (w / 2) * 0.82;
+      const lampY = py + (h / 2) * 0.42;
+      const coneLen = Math.min(2.8, dist) * TILE;
+      const halfW = TILE * 0.32;
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = Math.min(1, run.miningWindup) * 0.55;
+      const grad = g.createLinearGradient(0, 0, coneLen, 0);
+      grad.addColorStop(0, 'rgba(255,250,220,0.95)');
+      grad.addColorStop(0.35, 'rgba(255,240,180,0.55)');
+      grad.addColorStop(1, 'rgba(255,220,130,0)');
+      g.fillStyle = grad;
+      // face toward the target
+      const r = Math.atan2(uy, ux);
+      g.translate(lampX, lampY);
+      g.rotate(r);
+      g.beginPath();
+      g.moveTo(0, -halfW);
+      g.lineTo(coneLen, -halfW * 0.22);
+      g.lineTo(coneLen, halfW * 0.22);
+      g.lineTo(0, halfW);
+      g.closePath();
+      g.fill();
+      // core beam shaft
+      g.globalAlpha = Math.min(1, run.miningWindup) * 0.85;
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(255,255,235,0.85)';
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(coneLen, 0);
+      g.stroke();
+      g.restore();
+      g.globalAlpha = 1;
+    }
   }
 
   function drawCores(game, cam, time) {
@@ -695,6 +744,33 @@ export function createRenderer(canvas) {
     drawGlow(cam, s.x + s.width / 2, s.front, 'rgba(150,90,255,0.45)', 80, 0.35);
   }
 
+  
+  // mining windup sleeve cues the pick and pickups in the mine shot without new assets
+  function miningWindup(x, y, w, h, fill, a) {
+    const ker = 5;
+    g.globalAlpha = a * 0.92;
+    g.save();
+    g.beginPath();
+    g.rect(x + ker, y + ker, w - ker * 2, h - ker * 2);
+    g.clip();
+    g.fillStyle = fill;
+    g.fillRect(x + ker, y + ker, w - ker * 2, h - ker * 2);
+    g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(0,0,0,0.5)';
+    g.lineWidth = 2;
+    g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    g.restore();
+    g.globalAlpha = a;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(x + w * 0.2, y + h * 0.2);
+    g.lineTo(x + w * 0.8, y + h * 0.2);
+    g.moveTo(x + w * 0.5, y + h * 0.2);
+    g.lineTo(x + w * 0.5, y + h * 0.78);
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+
   function drawPlayer(game, cam, time) {
     const b = game.player.body;
     if (game.run.invuln > 0 && Math.floor(time * 18) % 2 === 0) return;
@@ -702,21 +778,23 @@ export function createRenderer(canvas) {
     const h = PLAYER.height * TILE;
     const px = b.x * TILE - cam.x;
     const py = b.y * TILE - cam.y;
+    const scale = 1.5;
     // Shadow on whichever face is the floor.
     if (b.onGround) {
-      g.globalAlpha = 0.28;
+      g.globalAlpha = 0.36;
       g.fillStyle = '#05060c';
       g.beginPath();
-      g.ellipse(px + w / 2, game.run.gravity > 0 ? py + h + 2 : py - 2, w * 0.62, 4, 0, 0, Math.PI * 2);
+      g.ellipse(px + w / 2, game.run.gravity > 0 ? py + h + 6 : py - 6, w * 0.62 * scale, 5, 0, 0, Math.PI * 2);
       g.fill();
       g.globalAlpha = 1;
     }
     const walk = b.onGround && Math.abs(b.vx) > 0.5 ? Math.sin(game.run.elapsed * 13) : 0;
-    const bob = b.onGround && Math.abs(b.vx) > 0.5 ? Math.abs(Math.sin(game.run.elapsed * 13)) * 1.2 : 0;
+    const bob = b.onGround && Math.abs(b.vx) > 0.5 ? Math.abs(Math.sin(game.run.elapsed * 13)) * 1.7 : 0;
 
     g.save();
     g.translate(px + w / 2, py + h / 2);
     g.scale(b.facing >= 0 ? 1 : -1, game.run.gravity < 0 ? -1 : 1);
+    g.scale(scale, scale);
     g.translate(-w / 2, -h / 2 - bob);
     const u = 2; // one sprite pixel
     const P = (x, y, ww, hh, color) => {
@@ -921,31 +999,31 @@ export function createRenderer(canvas) {
   function drawHud(game, best) {
     const { run } = game;
     // Vitals.
-    panel(20, 18, 262, 92);
-    g.font = `10px ${UI_FONT}`;
+    panel(20, 18, 268, 96);
     g.textAlign = 'left';
-    g.fillStyle = '#8fe1d8';
+    g.fillStyle = '#9ff7e2';
+    g.font = `bold 14px ${UI_FONT}`;
     g.fillText('VITALS', 34, 36);
-    for (let i = 0; i < MAX_HEALTH; i += 1) drawHeart(34 + i * 25, 44, i < run.health);
-    g.fillStyle = '#e9f7ff';
-    g.font = `bold 18px ${UI_FONT}`;
-    g.fillText(`SCORE ${fmt(run.score)}`, 34, 94);
+    for (let i = 0; i < MAX_HEALTH; i += 1) drawHeart(38 + i * 26, 46, i < run.health, 4);
+    g.fillStyle = '#f4fcff';
+    g.font = `bold 26px ${UI_FONT}`;
+    g.fillText(`SCORE ${fmt(run.score)}`, 34, 100);
 
     // Cores.
     const cw = 372;
-    panel(VIEW.width / 2 - cw / 2, 18, cw, 72);
+    panel(VIEW.width / 2 - cw / 2, 18, cw, 74);
     g.textAlign = 'center';
-    g.fillStyle = '#d9b6ff';
-    g.font = `10px ${UI_FONT}`;
-    g.fillText('AETHER CORES', VIEW.width / 2, 34);
+    g.fillStyle = '#e6cfff';
+    g.font = `bold 14px ${UI_FONT}`;
+    g.fillText('AETHER CORES', VIEW.width / 2, 36);
     for (let i = 0; i < CORES; i += 1) {
-      const x = VIEW.width / 2 - (CORES - 1) * 20 + i * 40;
-      const y = 56;
+      const x = VIEW.width / 2 - (CORES - 1) * 22 + i * 44;
+      const y = 58;
       if (i < run.cores) {
-        diamond(x, y, 11, '#8ff7ff', '#d9b6ff');
-        diamond(x, y, 5, '#ffffff');
+        diamond(x, y, 13, '#9ff7ff', '#e6cfff');
+        diamond(x, y, 6, '#ffffff');
       } else {
-        diamond(x, y, 11, 'rgba(255,255,255,0.05)', 'rgba(160,190,220,0.35)');
+        diamond(x, y, 13, 'rgba(255,255,255,0.06)', 'rgba(170,200,232,0.45)');
       }
     }
 
@@ -953,8 +1031,8 @@ export function createRenderer(canvas) {
     const tx = VIEW.width - 300;
     panel(tx, 18, 280, 92);
     g.textAlign = 'left';
-    g.fillStyle = run.gravityTimer < 10 ? '#ff9c7a' : '#8fe1d8';
-    g.font = `10px ${UI_FONT}`;
+    g.fillStyle = run.gravityTimer < 10 ? '#ff9c7a' : '#9ff7e2';
+    g.font = `bold 14px ${UI_FONT}`;
     g.fillText('GRAVITY CLOCK', tx + 16, 36);
     const up = run.gravity < 0;
     g.fillStyle = up ? '#b58cff' : '#ffd27a';
@@ -970,62 +1048,64 @@ export function createRenderer(canvas) {
     }
     g.closePath();
     g.fill();
-    g.fillStyle = '#f2fdff';
-    g.font = `bold 34px ${UI_FONT}`;
-    g.fillText(timeText(run.gravityTimer), tx + 60, 62);
+    g.fillStyle = '#fbfdff';
+    g.font = `bold 40px ${UI_FONT}`;
+    g.fillText(timeText(run.gravityTimer), tx + 62, 64);
     g.textAlign = 'right';
-    g.font = `11px ${UI_FONT}`;
-    g.fillStyle = up ? '#c9a6ff' : '#ffd98a';
-    g.fillText(up ? 'FALLING UP' : 'FALLING DOWN', tx + 262, 60);
+    g.font = `bold 15px ${UI_FONT}`;
+    g.fillStyle = up ? '#e6cfff' : '#ffe6b3';
+    g.fillText(up ? 'FALLING  UP' : 'FALLING  DOWN', tx + 264, 62);
     const ratio = Math.max(0, Math.min(1, run.gravityTimer / 45));
-    g.fillStyle = 'rgba(255,255,255,0.13)';
-    g.fillRect(tx + 16, 82, 248, 7);
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    g.fillRect(tx + 16, 82, 248, 8);
     g.fillStyle = ratio < 0.22 ? '#ff7d73' : ratio < 0.5 ? '#ffc85e' : '#7ff0cf';
-    g.fillRect(tx + 16, 82, 248 * ratio, 7);
+    g.fillRect(tx + 16, 82, 248 * ratio, 8);
 
     // Void surge meter: time until the floor sends one, or how close this one is.
     const vx = VIEW.width - 300;
-    const vy = 120;
+    const vy = 122;
     const surge = run.surge;
-    panel(vx, vy, 280, 82);
+    panel(vx, vy, 280, 84);
     g.textAlign = 'left';
-    g.font = `10px ${UI_FONT}`;
-    g.fillStyle = surge ? '#ff9c8a' : '#8fe1d8';
-    g.fillText('VOID SURGE', vx + 16, vy + 20);
+    g.font = `bold 14px ${UI_FONT}`;
+    g.fillStyle = surge ? '#ffc0a0' : '#9ff7e2';
+    g.fillText('VOID SURGE', vx + 18, vy + 22);
     g.textAlign = 'right';
-    g.font = `11px ${UI_FONT}`;
-    g.fillStyle = surge ? '#ffd0a0' : 'rgba(200,230,240,0.66)';
+    g.font = `bold 15px ${UI_FONT}`;
+    g.fillStyle = surge ? '#ffd6b8' : 'rgba(210,238,248,0.78)';
     const nextIn = Math.max(0, SURGE.period - run.surgeClock);
-    g.fillText(surge ? (surge.dir < 0 ? 'CLIMBING' : 'FALLING') : `NEXT ${timeText(nextIn)}`, vx + 264, vy + 20);
-    const barX = vx + 16;
-    const barY = vy + 30;
-    const barW = 248;
-    g.fillStyle = 'rgba(255,255,255,0.11)';
-    g.fillRect(barX, barY, barW, 12);
+    g.fillText(surge ? (surge.dir < 0 ? 'CLIMBING' : 'FALLING') : `NEXT ${timeText(nextIn)}`, vx + 264, vy + 22);
+    const barX = vx + 18;
+    const barY = vy + 32;
+    const barW = 244;
+    g.fillStyle = 'rgba(255,255,255,0.14)';
+    g.fillRect(barX, barY, barW, 13);
     if (surge) {
       const danger = Math.max(0, Math.min(1, run.surgeDanger ?? 0));
       g.fillStyle = danger > 0.66 ? '#ff7d73' : danger > 0.33 ? '#ffb35e' : '#c9a6ff';
-      g.fillRect(barX, barY, Math.max(2, barW * danger), 12);
-      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.fillRect(barX, barY, Math.max(2, barW * danger), 13);
+      g.fillStyle = 'rgba(255,255,255,0.6)';
       g.fillRect(barX, barY, Math.max(2, barW * danger), 2);
       g.textAlign = 'left';
-      g.font = `10px ${UI_FONT}`;
-      g.fillStyle = danger > 0.6 ? '#ffd0a0' : 'rgba(220,240,248,0.7)';
-      g.fillText(`${Math.round(danger * 100)}% TO YOUR LAMP`, barX, vy + 62);
+      g.font = `bold 13px ${UI_FONT}`;
+      g.fillStyle = danger > 0.6 ? '#ffd6b8' : 'rgba(230,245,252,0.8)';
+      g.fillText(`${Math.round(danger * 100)}% TO YOUR LAMP`, barX, vy + 66);
       g.textAlign = 'right';
-      g.fillStyle = '#c9a6ff';
-      g.fillText(`${run.motes.length} MOTES`, vx + 264, vy + 62);
+      g.font = `bold 14px ${UI_FONT}`;
+      g.fillStyle = '#e6cfff';
+      g.fillText(`${run.motes.length} MOTES`, vx + 264, vy + 66);
     } else {
       const charge = Math.max(0, Math.min(1, run.surgeClock / SURGE.period));
-      g.fillStyle = 'rgba(125,226,210,0.45)';
-      g.fillRect(barX, barY, Math.max(1, barW * charge), 12);
+      g.fillStyle = 'rgba(125,226,210,0.6)';
+      g.fillRect(barX, barY, Math.max(1, barW * charge), 13);
       g.textAlign = 'left';
-      g.font = `10px ${UI_FONT}`;
-      g.fillStyle = 'rgba(220,240,248,0.68)';
-      g.fillText(`${run.motes.length} MOTES · ${run.moteKills} FELLED`, barX, vy + 62);
+      g.font = `bold 13px ${UI_FONT}`;
+      g.fillStyle = 'rgba(230,245,252,0.82)';
+      g.fillText(`${run.motes.length} MOTES · ${run.moteKills} FELLED`, barX, vy + 66);
       g.textAlign = 'right';
-      g.fillStyle = '#8fe1d8';
-      g.fillText('ALL QUIET', vx + 264, vy + 62);
+      g.font = `bold 14px ${UI_FONT}`;
+      g.fillStyle = '#9fe6dd';
+      g.fillText('ALL QUIET', vx + 264, vy + 66);
     }
 
     // Hotbar.

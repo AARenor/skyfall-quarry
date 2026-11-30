@@ -159,6 +159,7 @@ function paintMining(game, spot) {
   run.message = 'Lumen vein · hold left click to mine';
   run.messageTime = 2.8;
   run.swing = 0.7;
+  run.miningWindup = 0.9;
   for (let i = 0; i < 12; i += 1) game.particles.spark((ore ?? { x }).x + 0.5, (ore ?? { y }).y + 0.5, '#7bffdc', 2, 2.2);
   game.particles.mote(x + 0.2, y - 2);
   game.particles.mote(x + 2.4, y - 3);

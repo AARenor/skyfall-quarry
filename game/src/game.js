@@ -135,18 +135,15 @@ export function createGame(seed) {
       digProgress: 0,
       swing: 0,
       invuln: 0,
+      miningWindup: 0,
       reason: '',
       prevJump: false,
       moteClock: MOTE.firstSpawn,
-      moteCooldown: 0,
       motes: [],
-      moteHits: 0,
       moteKills: 0,
       surge: null,
       surgeClock: 0,
       surgeCount: 0,
-      surgeHits: 0,
-      surgeDanger: 0,
       coverShowcase: false,
     });
     particles.clear();
@@ -307,6 +304,7 @@ export function createGame(seed) {
     }
     run.digProgress += dt / hardness;
     run.swing = Math.min(1, run.swing + dt * 7);
+    run.miningWindup = Math.max(run.miningWindup, Math.min(1, run.digProgress));
     if (random() < dt * 16) {
       particles.block(cell.x + 0.3 + random() * 0.4, cell.y + 0.3 + random() * 0.4, BLOCKS[id].accent ?? BLOCKS[id].color, 1, 0.7);
       sfx.dig();
@@ -591,6 +589,7 @@ export function createGame(seed) {
     run.bannerTime = Math.max(0, run.bannerTime - dt);
     run.invuln = Math.max(0, run.invuln - dt);
     run.swing = Math.max(0, run.swing - dt * 2.4);
+    run.miningWindup = Math.max(0, run.miningWindup - dt);
     run.moteCooldown = Math.max(0, run.moteCooldown - dt);
     if (run.gravityTimer <= 0) {
       flipGravity('timer');
