@@ -339,7 +339,6 @@ export function createGame(seed) {
     }
     if (!player.reaches(cx, cy) || player.overlaps(cx, cy)) return false;
     if (!world.place(cx, cy, id)) return false;
-    if (!world.place(cx, cy, id)) return false;
     run.placedCells.add(cy * world.width + cx);
     run.stock[id] -= 1;
     run.placed += 1;
