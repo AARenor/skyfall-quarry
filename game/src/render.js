@@ -443,19 +443,33 @@ export function createRenderer(canvas) {
         const sx = Math.round(x * TILE - cam.x);
         const sy = Math.round(y * TILE - cam.y);
         blockBase(x, y, id, sx, sy, time);
-        // A dark bottom edge where air shows below makes every block feel solid.
-        if (!world.solid(x, y + 1) && id !== VINE) {
-          g.fillStyle = 'rgba(6,8,16,0.34)';
-          g.fillRect(sx, sy + TILE - 2, TILE, 2);
-        }
-        if (!world.solid(x + 1, y) && id !== VINE) {
-          g.fillStyle = 'rgba(6,8,16,0.2)';
-          g.fillRect(sx + TILE - 2, sy, 2, TILE);
-        }
+        // Cave depth darkens the face before its bevel, so the edges stay crisp in the dark.
         const depth = world.depthAt(x, y);
         if (depth > 0) {
           g.fillStyle = `rgba(4,6,15,${Math.min(0.4, depth * 0.016)})`;
           g.fillRect(sx, sy, TILE, TILE);
+        }
+        if (id !== VINE) {
+          // A voxel bevel: the sky-facing top catches the light, the far side and the underside
+          // fall into shadow. On a thumbnail, a field of these still reads as carved blocks.
+          if (!world.solid(x, y - 1)) {
+            g.fillStyle = 'rgba(255,246,214,0.26)';
+            g.fillRect(sx, sy, TILE, 3);
+            g.fillStyle = 'rgba(255,255,255,0.1)';
+            g.fillRect(sx, sy + 3, TILE, 1);
+          }
+          if (!world.solid(x - 1, y)) {
+            g.fillStyle = 'rgba(255,246,214,0.08)';
+            g.fillRect(sx, sy, 2, TILE);
+          }
+          if (!world.solid(x + 1, y)) {
+            g.fillStyle = 'rgba(4,6,14,0.44)';
+            g.fillRect(sx + TILE - 3, sy, 3, TILE);
+          }
+          if (!world.solid(x, y + 1)) {
+            g.fillStyle = 'rgba(4,6,14,0.42)';
+            g.fillRect(sx, sy + TILE - 3, TILE, 3);
+          }
         }
         if (run.mode === MODE_PLAY && run.digCell.x === x && run.digCell.y === y && run.digProgress > 0.04) {
           drawCracks(sx, sy, run.digProgress);
@@ -1263,7 +1277,32 @@ export function createRenderer(canvas) {
     g.textBaseline = 'alphabetic';
   }
 
-  /** The cover: a left-hand wordmark and threat brief beside a staged bridge and surge. */
+  /** The cover's pickup reward: the in-play toast's dress, kept clear of the wordmark and the scene. */
+  function drawCoverPickup(game) {
+    const { run } = game;
+    if (!run.message || run.messageTime <= 0) return;
+    g.globalAlpha = Math.min(1, run.messageTime * 2);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold 15px ${UI_FONT}`;
+    const w = g.measureText(run.message).width + 62;
+    const cx = VIEW.width - 46 - w / 2;
+    const cy = 116;
+    g.fillStyle = 'rgba(5,9,19,0.9)';
+    g.fillRect(cx - w / 2, cy - 17, w, 34);
+    g.strokeStyle = 'rgba(143,247,255,0.55)';
+    g.lineWidth = 1;
+    g.strokeRect(cx - w / 2 + 0.5, cy - 16.5, w - 1, 33);
+    diamond(cx - w / 2 + 20, cy, 8, '#d9b6ff', '#8ff7ff');
+    diamond(cx - w / 2 + 20, cy, 3, '#ffffff');
+    g.fillStyle = '#eafffb';
+    g.fillText(run.message, cx + 10, cy + 1);
+    g.globalAlpha = 1;
+    g.textBaseline = 'alphabetic';
+    g.textAlign = 'left';
+  }
+
+  /** The cover: a left-hand wordmark and threat brief beside a staged bridge, pickup and surge. */
   function drawCoverTitle(game, best) {
     const t = game.run.elapsed;
     const veil = g.createLinearGradient(0, 0, VIEW.width * 0.8, 0);
@@ -1290,32 +1329,29 @@ export function createRenderer(canvas) {
     g.fillStyle = '#8fe1d8';
     g.fillText('A GRAVITY-SHIFTING BLOCK EXPEDITION', x, 60);
 
-    // Wordmark, left of the scene.
-    g.font = "900 82px 'Arial Black', Impact, 'DejaVu Sans Mono', monospace";
+    // The wordmark: SKYFALL and QUARRY locked at one scale, so the cover reads as one name.
+    g.font = "900 78px 'Arial Black', Impact, 'DejaVu Sans Mono', monospace";
     g.lineWidth = 9;
     g.strokeStyle = '#091220';
-    g.strokeText('SKYFALL', x, 150);
-    const wordGrad = g.createLinearGradient(0, 78, 0, 156);
+    g.strokeText('SKYFALL', x, 148);
+    const wordGrad = g.createLinearGradient(0, 80, 0, 152);
     wordGrad.addColorStop(0, '#f4ffff');
     wordGrad.addColorStop(0.55, '#b9f6ff');
     wordGrad.addColorStop(1, '#62c9ce');
     g.fillStyle = wordGrad;
-    g.fillText('SKYFALL', x, 150);
-    g.font = "900 44px 'Arial Black', Impact, 'DejaVu Sans Mono', monospace";
-    g.lineWidth = 7;
-    g.strokeStyle = '#091220';
-    g.strokeText('QUARRY', x + 2, 202);
-    const gold = g.createLinearGradient(0, 168, 0, 210);
+    g.fillText('SKYFALL', x, 148);
+    g.strokeText('QUARRY', x, 224);
+    const gold = g.createLinearGradient(0, 170, 0, 228);
     gold.addColorStop(0, '#fff0b0');
     gold.addColorStop(1, '#e3a33f');
     g.fillStyle = gold;
-    g.fillText('QUARRY', x + 2, 202);
+    g.fillText('QUARRY', x, 224);
     g.fillStyle = 'rgba(255,235,190,0.8)';
-    g.fillRect(x, 224, 392, 1);
-    g.font = `13px ${UI_FONT}`;
-    g.fillStyle = 'rgba(233,250,255,0.88)';
-    g.fillText('Mine the sky. Build the bridge.', x, 250);
-    g.fillText('Outrun the void.', x, 270);
+    g.fillRect(x, 244, 392, 1);
+    // One line of consequence: the twist, stated plainly.
+    g.font = `bold 13px ${UI_FONT}`;
+    g.fillStyle = '#ffe1a0';
+    g.fillText('GRAVITY FLIPS, UNBRACED BUILDS FALL UP', x, 268);
 
     // Three threats with small procedural glyphs.
     const notes = [
@@ -1365,6 +1401,8 @@ export function createRenderer(canvas) {
       g.fillStyle = 'rgba(255,225,160,0.85)';
       g.fillText(`BEST SCORE ${fmt(best)}`, x, 570);
     }
+
+    drawCoverPickup(game);
 
     g.textAlign = 'right';
     g.font = `10px ${UI_FONT}`;

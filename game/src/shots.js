@@ -4,11 +4,13 @@
 import {
   AIR,
   CORE,
+  CORES,
   CRYSTAL,
   LAMP,
   MOSS,
   ORE,
   PLAYER,
+  POINTS,
   STONE,
   TIMBER,
   TILE,
@@ -29,10 +31,11 @@ function stand(game, x, y) {
 
 function addCoreAt(game, x, y) {
   const { world, run } = game;
-  if (world.get(x, y) !== AIR) return;
+  if (world.get(x, y) !== AIR) return false;
   world.set(x, y, CORE);
   world.state.cores.push({ x, y, taken: false });
   run.cores += 1;
+  return true;
 }
 
 /**
@@ -73,7 +76,8 @@ function stageCover(game) {
   }
   if (world.get(col.x - 4, bridgeY + 1) === AIR) world.set(col.x - 4, bridgeY + 1, LAMP);
   if (world.get(col.x + 9, bridgeY + 1) === AIR) world.set(col.x + 9, bridgeY + 1, LAMP);
-  addCoreAt(game, col.x + 6, bridgeY + 1);
+  // The pickup on the bridge: a core in reach of the hand.
+  const picked = addCoreAt(game, col.x + 6, bridgeY + 1);
 
   // The hand stands on the underside, boots to the timber, facing the motes.
   game.player.place(col.x + 2.4, bridgeY + 1.001);
@@ -106,6 +110,12 @@ function stageCover(game) {
   }
   for (let i = 0; i < 10; i += 1) {
     game.particles.spark(col.x + 6.5, bridgeY + 1.5, i % 3 === 0 ? '#ffe9a8' : '#b9f6ff', 1, 1.4);
+  }
+
+  // The pickup's reward is the last word, so the surge's warning cannot overwrite it.
+  if (picked) {
+    run.message = `AETHER CORE ${run.cores} / ${CORES}  ·  +${POINTS.core}`;
+    run.messageTime = 3.2;
   }
   return { mouse: { x: VIEW.width * 0.8, y: VIEW.height * 0.62 } };
 }
