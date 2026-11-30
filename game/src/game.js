@@ -1,5 +1,6 @@
 // The rules of a run: the world, the quarry hand, the 45-second gravity clock, mining and
-// building, the eight aether cores, rubble that crushes, and the two ways a run ends. Gravity
+// building, the eight aether cores, rubble that crushes, shade motes that chase the hand, the
+// void surge that climbs out of the floor every 30 seconds, and the two ways a run ends. Gravity
 // inverts on the clock and again the instant a core is seized, so every pickup is also a fall.
 import {
   AIR,
@@ -15,12 +16,14 @@ import {
   LAMP,
   MAX_HEALTH,
   MOSS,
+  MOTE,
   ORE,
   PLAYER,
   POINTS,
   RUBBLE,
   STEP,
   STONE,
+  SURGE,
   TILE,
   TIMBER,
   VIEW,
@@ -75,7 +78,17 @@ export function createGame(seed) {
     target: { x: 0, y: 0, valid: false },
     reason: '',
     prevJump: false,
-    moteClock: 0,
+    moteClock: MOTE.firstSpawn,
+    moteCooldown: 0,
+    motes: [],
+    moteHits: 0,
+    moteKills: 0,
+    surge: null,
+    surgeClock: 0,
+    surgeCount: 0,
+    surgeHits: 0,
+    surgeDanger: 0,
+    coverShowcase: false,
   };
 
   function chooseSpawn() {
@@ -124,7 +137,17 @@ export function createGame(seed) {
       invuln: 0,
       reason: '',
       prevJump: false,
-      moteClock: 0,
+      moteClock: MOTE.firstSpawn,
+      moteCooldown: 0,
+      motes: [],
+      moteHits: 0,
+      moteKills: 0,
+      surge: null,
+      surgeClock: 0,
+      surgeCount: 0,
+      surgeHits: 0,
+      surgeDanger: 0,
+      coverShowcase: false,
     });
     particles.clear();
     follow(1);
@@ -157,6 +180,11 @@ export function createGame(seed) {
 
   function cellAt(px, py) {
     return { x: Math.floor((px + camera.x) / TILE), y: Math.floor((py + camera.y) / TILE) };
+  }
+
+  function playerCenter() {
+    const b = player.body;
+    return { x: b.x + PLAYER.width / 2, y: b.y + PLAYER.height / 2 };
   }
 
   function addScore(points) {
@@ -316,6 +344,238 @@ export function createGame(seed) {
     }
   }
 
+  // ---- shade motes: drifting hunters the pick can cut out of the air --------------------------
+
+  /** Put one more shade mote into the dark, out of sight unless a scene places it. */
+  function spawnMote(x = null, y = null, opts = {}) {
+    if (run.motes.length >= MOTE.max) return null;
+    const p = playerCenter();
+    let mx = x;
+    let my = y;
+    if (mx === null || my === null) {
+      const angle = random() * Math.PI * 2;
+      const dist = 10 + random() * 6;
+      mx = p.x + Math.cos(angle) * dist;
+      my = p.y + Math.sin(angle) * dist;
+    }
+    mx = clamp(mx, 2, world.width - 2);
+    my = clamp(my, 2, world.height - 2);
+    const mote = {
+      x: mx,
+      y: my,
+      vx: 0,
+      vy: 0,
+      hp: opts.hp ?? MOTE.hp,
+      phase: opts.phase ?? random() * 6.28,
+      born: run.time,
+      flash: 0,
+    };
+    run.motes.push(mote);
+    return mote;
+  }
+
+  function updateMotes(dt) {
+    run.moteClock -= dt;
+    if (run.moteClock <= 0) {
+      run.moteClock = MOTE.spawnEvery * (0.8 + random() * 0.5);
+      if (run.motes.length < MOTE.max) spawnMote();
+    }
+    const p = playerCenter();
+    const b = player.body;
+    for (let i = run.motes.length - 1; i >= 0; i -= 1) {
+      const m = run.motes[i];
+      m.flash = Math.max(0, m.flash - dt * 4);
+      const dx = p.x - m.x;
+      const dy = p.y - m.y;
+      const d = Math.hypot(dx, dy) || 1;
+      // A weaving chase: it steers for the lamp, but never in a straight line.
+      const weave = Math.sin(run.time * 2.1 + m.phase) * MOTE.weave;
+      const tx = (dx / d) * MOTE.speed + (-dy / d) * weave;
+      const ty = (dy / d) * MOTE.speed + (dx / d) * weave;
+      const k = Math.min(1, dt * MOTE.steer);
+      m.vx += (tx - m.vx) * k;
+      m.vy += (ty - m.vy) * k;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (random() < dt * 12) {
+        particles.spawn(m.x + (random() - 0.5) * 0.6, m.y + (random() - 0.5) * 0.6, {
+          vx: (random() - 0.5) * 0.6,
+          vy: (random() - 0.5) * 0.6,
+          life: 0.45 + random() * 0.6,
+          size: 1 + Math.floor(random() * 2),
+          color: random() < 0.55 ? '#7b4dff' : '#2a1740',
+          glow: true,
+          drag: 0.97,
+        });
+      }
+      if (m.y < -8 || m.y > world.height + 8 || m.x < -8 || m.x > world.width + 8) {
+        run.motes.splice(i, 1);
+        continue;
+      }
+      // Contact: a mote that catches the hand drinks a heart and bursts.
+      if (
+        Math.abs(m.x - (b.x + PLAYER.width / 2)) < PLAYER.width / 2 + MOTE.radius &&
+        Math.abs(m.y - (b.y + PLAYER.height / 2)) < PLAYER.height / 2 + MOTE.radius
+      ) {
+        run.motes.splice(i, 1);
+        run.moteHits += 1;
+        particles.spark(m.x, m.y, '#b88cff', 20, 3.6);
+        particles.block(m.x, m.y, '#2a1740', 10, 1.4);
+        sfx.moteBite();
+        hurt(MOTE.damage, 'A shade mote drank your lamp', m.x, m.y);
+      }
+    }
+  }
+
+  /** Which mote, if any, the pointer is close enough to strike with the pick. */
+  function moteAtPointer(px, py) {
+    const wx = (px + camera.x) / TILE;
+    const wy = (py + camera.y) / TILE;
+    const p = playerCenter();
+    let best = null;
+    let bestD = Infinity;
+    for (const m of run.motes) {
+      if (Math.hypot(m.x - p.x, m.y - p.y) > PLAYER.reach + 1.4) continue;
+      const d = Math.hypot(m.x - wx, m.y - wy);
+      if (d > MOTE.strikeRange) continue;
+      if (d < bestD) {
+        bestD = d;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  /** A swing of the pick: one mote aimed at within reach loses a hit point. */
+  function strikeMotes(aimX, aimY) {
+    if (run.moteCooldown > 0) return false;
+    const p = playerCenter();
+    let best = null;
+    let bestD = Infinity;
+    for (const m of run.motes) {
+      if (Math.hypot(m.x - p.x, m.y - p.y) > PLAYER.reach + 1.4) continue;
+      const d = Math.hypot(m.x - aimX, m.y - aimY);
+      if (d > MOTE.strikeRange) continue;
+      if (d < bestD) {
+        bestD = d;
+        best = m;
+      }
+    }
+    if (!best) return false;
+    run.moteCooldown = MOTE.strikeDelay;
+    run.swing = 1;
+    best.hp -= 1;
+    best.flash = 1;
+    addScore(POINTS.mote);
+    particles.ring(best.x, best.y, '#9a6bff', 10, 2.4);
+    particles.spark(best.x, best.y, '#e6d6ff', 12, 3.4);
+    sfx.moteHit();
+    if (best.hp <= 0) {
+      const at = run.motes.indexOf(best);
+      if (at >= 0) run.motes.splice(at, 1);
+      run.moteKills += 1;
+      addScore(POINTS.moteKill);
+      particles.ring(best.x, best.y, '#c9a6ff', 22, 4.6);
+      particles.block(best.x, best.y, '#2a1740', 16, 1.5);
+      run.message = `Shade mote scattered  ·  +${POINTS.mote + POINTS.moteKill}`;
+      run.messageTime = 1.8;
+      sfx.moteKill();
+    }
+    return true;
+  }
+
+  // ---- the void surge: a slab of nothing that climbs out of the floor every 30 seconds -------
+
+  /** Begin one surge, moving up when the floor is below and down when gravity has turned. */
+  function startSurge() {
+    if (run.surge) return run.surge;
+    const p = playerCenter();
+    const dir = run.gravity > 0 ? -1 : 1; // -1 climbs, +1 descends
+    const surge = {
+      dir,
+      x: p.x,
+      front: p.y - dir * SURGE.lead,
+      age: 0,
+      phase: random() * 6.28,
+      hits: 0,
+    };
+    run.surge = surge;
+    run.surgeClock = 0;
+    run.surgeDanger = 0;
+    run.banner = dir < 0 ? 'VOID SURGE  ·  IT CLIMBS' : 'VOID SURGE  ·  IT FALLS';
+    run.bannerTime = 2.4;
+    run.message = 'The void is moving · leave its column';
+    run.messageTime = 3;
+    run.shake = Math.max(run.shake, 0.55);
+    sfx.surge();
+    return surge;
+  }
+
+  function finishSurge() {
+    if (!run.surge) return;
+    run.surge = null;
+    run.surgeDanger = 0;
+    run.surgeCount += 1;
+    addScore(POINTS.surge);
+    run.message = `Void surge passed  ·  +${POINTS.surge}`;
+    run.messageTime = 2.2;
+    run.banner = 'THE VOID FALLS BACK';
+    run.bannerTime = 1.8;
+    sfx.surgeEnd();
+  }
+
+  function updateSurge(dt) {
+    run.surgeClock += dt;
+    if (!run.surge && run.surgeClock >= SURGE.period) startSurge();
+    const surge = run.surge;
+    if (!surge) {
+      run.surgeDanger = 0;
+      return;
+    }
+    surge.age += dt;
+    surge.front += surge.dir * SURGE.speed * dt;
+    const p = playerCenter();
+    // It tracks the hand sideways, slowly enough that a running quarry hand can slip the column.
+    const shift = clamp(p.x - surge.x, -1, 1) * SURGE.track * dt;
+    surge.x += shift;
+    const back = surge.front + (surge.dir < 0 ? SURGE.depth : -SURGE.depth);
+    const lowY = Math.min(surge.front, back);
+    const highY = Math.max(surge.front, back);
+    const b = player.body;
+    const insideX = b.x + PLAYER.width > surge.x - SURGE.width / 2 && b.x < surge.x + SURGE.width / 2;
+    const insideY = b.y + PLAYER.height > lowY && b.y < highY;
+    if (insideX && insideY) {
+      const before = run.health;
+      hurt(SURGE.damage, 'The void surge swallowed you', p.x, clamp(p.y, lowY, highY));
+      if (run.health < before) {
+        surge.hits += 1;
+        run.surgeHits += 1;
+        for (let i = 0; i < 12; i += 1) {
+          particles.spark(p.x + (random() - 0.5) * 1.6, p.y + (random() - 0.5) * 1.2, '#b56bff', 1, 2.8);
+        }
+      }
+    }
+    // The meter reads the distance from the hand to the slab, sideways and along the floor.
+    const dx = Math.max(0, Math.abs(p.x - surge.x) - SURGE.width / 2);
+    const dy = p.y < lowY ? lowY - p.y : p.y > highY ? p.y - highY : 0;
+    run.surgeDanger = clamp(1 - Math.hypot(dx, dy) / 16, 0, 1);
+    run.shake = Math.max(run.shake, run.surgeDanger * 0.35);
+    if (random() < dt * 22) {
+      const ex = surge.x - SURGE.width / 2 + random() * SURGE.width;
+      particles.spawn(ex, surge.front, {
+        vx: (random() - 0.5) * 0.8,
+        vy: surge.dir * (0.4 + random() * 1.2),
+        life: 0.7 + random() * 0.7,
+        size: 1 + Math.floor(random() * 3),
+        color: random() < 0.4 ? '#d9b6ff' : '#6a3a9e',
+        glow: true,
+        drag: 0.98,
+      });
+    }
+    const past = surge.dir < 0 ? back < 0 : back > world.height;
+    if (surge.age >= SURGE.duration || past) finishSurge();
+  }
+
   /** One fixed step of play. */
   function step(dt, controls) {
     run.elapsed += dt;
@@ -331,6 +591,7 @@ export function createGame(seed) {
     run.bannerTime = Math.max(0, run.bannerTime - dt);
     run.invuln = Math.max(0, run.invuln - dt);
     run.swing = Math.max(0, run.swing - dt * 2.4);
+    run.moteCooldown = Math.max(0, run.moteCooldown - dt);
     if (run.gravityTimer <= 0) {
       flipGravity('timer');
       run.message = run.gravity < 0 ? 'The sky is the floor now' : 'The ground calls you back';
@@ -350,22 +611,23 @@ export function createGame(seed) {
       if (!core.taken && player.touches(core.x, core.y)) collectCore(core);
     }
 
+    updateMotes(dt);
+    updateSurge(dt);
+    if (run.mode !== MODE_PLAY) return;
+
     const cell = cellAt(controls.mouse.x, controls.mouse.y);
     run.target = { x: cell.x, y: cell.y, valid: player.reaches(cell.x, cell.y) };
-    if (controls.dig) mine(dt, cell);
-    else {
+    if (controls.dig) {
+      // The pick strikes a mote under the pointer first; otherwise it worries the block there.
+      const aimX = (controls.mouse.x + camera.x) / TILE;
+      const aimY = (controls.mouse.y + camera.y) / TILE;
+      const struck = strikeMotes(aimX, aimY);
+      if (!struck) mine(dt, cell);
+    } else {
       run.digProgress = 0;
       run.digCell = { x: -99, y: -99 };
     }
     if (controls.place) placeAt(cell.x, cell.y);
-
-    run.moteClock += dt;
-    if (run.moteClock > 0.22) {
-      run.moteClock = 0;
-      const mx = camera.x / TILE + random() * (VIEW.width / TILE);
-      const my = camera.y / TILE + random() * (VIEW.height / TILE);
-      particles.mote(mx, my);
-    }
 
     follow(0.14);
     if (player.body.y < -2.5) lose('Fell up into the endless sky');
@@ -394,5 +656,9 @@ export function createGame(seed) {
     collectCore,
     hurt,
     blockName,
+    spawnMote,
+    moteAtPointer,
+    startSurge,
+    finishSurge,
   };
 }

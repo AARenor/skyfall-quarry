@@ -117,6 +117,51 @@ export const sfx = {
     [523, 659, 784, 1047].forEach((freq, i) => setTimeout(() => tone(freq, 0.32, 'triangle', 0.14, 1.02), i * 80));
     setTimeout(() => tone(1568, 0.5, 'sine', 0.08, 0.98), 340);
   },
+  moteHit() {
+    tone(880, 0.09, 'triangle', 0.1, 0.62);
+    tone(1320, 0.06, 'square', 0.04, 0.85);
+    noise(0.08, 0.09, 3200, 700);
+  },
+  moteKill() {
+    [784, 587, 392].forEach((freq, i) => setTimeout(() => tone(freq, 0.18, 'triangle', 0.1, 0.86), i * 55));
+    noise(0.24, 0.13, 2400, 180);
+    setTimeout(() => tone(98, 0.3, 'sine', 0.14, 0.7), 60);
+  },
+  moteBite() {
+    tone(180, 0.26, 'sawtooth', 0.16, 0.38);
+    noise(0.2, 0.16, 420, 70);
+    setTimeout(() => tone(90, 0.22, 'sine', 0.14, 0.6), 50);
+  },
+  surge() {
+    const audio = ensure();
+    if (audio && !muted) {
+      const now = audio.currentTime;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      const filter = audio.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(180, now);
+      filter.frequency.exponentialRampToValueAtTime(900, now + 1.4);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(38, now);
+      osc.frequency.exponentialRampToValueAtTime(62, now + 1.5);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.24, now + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(master);
+      osc.start(now);
+      osc.stop(now + 2.25);
+    }
+    noise(1.6, 0.18, 620, 40);
+    tone(72, 1.2, 'sine', 0.16, 1.6);
+    setTimeout(() => tone(108, 0.9, 'sine', 0.1, 1.4), 240);
+  },
+  surgeEnd() {
+    [392, 523, 659].forEach((freq, i) => setTimeout(() => tone(freq, 0.34, 'triangle', 0.1, 1.03), i * 90));
+    tone(196, 0.5, 'sine', 0.12, 0.9);
+  },
   flip() {
     const audio = ensure();
     if (audio && !muted) {

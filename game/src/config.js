@@ -1,5 +1,6 @@
 // Every tuning number of SKYFALL QUARRY lives here: the world's size, the blocks, the player's
-// body, the gravity rule and the aether cores that invert it.
+// body, the gravity rule and the aether cores that invert it, and the two things in the dark that
+// hunt the quarry hand.
 
 /** Fixed simulation step, in seconds. */
 export const STEP = 1 / 60;
@@ -16,6 +17,41 @@ export const CORES = 8;
 /** Hearts in a run. */
 export const MAX_HEALTH = 5;
 export const BEST_KEY = 'skyfall-quarry-best';
+
+/**
+ * Shade motes: small drifting hunters that steer toward the hand through stone and sky, and that
+ * the mining click can cut out of the air. Two clean strikes scatter one.
+ */
+export const MOTE = {
+  max: 6,
+  firstSpawn: 9,
+  spawnEvery: 7.5,
+  speed: 3.2,
+  steer: 2.6,
+  weave: 2.2,
+  hp: 2,
+  radius: 0.55,
+  damage: 1,
+  strikeRange: 1.8,
+  strikeDelay: 0.24,
+};
+
+/**
+ * The void surge: a slab of nothing that climbs out of the floor toward the hand every 30 seconds
+ * (or drops from the ceiling when gravity has turned), tracks the hand sideways, and hurts on
+ * contact. Slip out of its column, or flip the bell and let it fall behind you.
+ */
+export const SURGE = {
+  period: 30,
+  speed: 3.1,
+  track: 1.6,
+  width: 13,
+  depth: 9,
+  lead: 13,
+  duration: 11,
+  damage: 1,
+  warning: 5,
+};
 
 export const AIR = 0;
 export const GRASS = 1;
@@ -77,4 +113,7 @@ export const POINTS = {
   core: 500,
   place: 6,
   rubble: 4,
+  mote: 45,
+  moteKill: 160,
+  surge: 220,
 };

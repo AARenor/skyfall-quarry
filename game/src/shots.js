@@ -35,6 +35,81 @@ function addCoreAt(game, x, y) {
   run.cores += 1;
 }
 
+/**
+ * The cover: an upside-down island with a timber bridge along its underside, the quarry hand
+ * standing on it, shade motes closing in, and a void surge falling out of the ceiling behind
+ * them. The left of the frame is kept for the wordmark by the renderer.
+ */
+function stageCover(game) {
+  const { world, run } = game;
+  run.mode = MODE_TITLE;
+  run.coverShowcase = true;
+  run.gravity = -1;
+  run.skyMix = 1;
+  run.gravityTimer = 27.4;
+  run.cores = 4;
+  run.health = 4;
+  run.score = 2860;
+  run.time = 96;
+  run.elapsed = 14;
+  run.flips = 2;
+  run.banner = '';
+  run.bannerTime = 0;
+
+  const islands = world.state.skyIslands;
+  const island = islands[2] ?? islands[0];
+  if (!island || island.columns.length === 0) return { mouse: { x: VIEW.width * 0.8, y: VIEW.height * 0.6 } };
+  const col = island.columns[Math.floor(island.columns.length * 0.55)];
+  const bridgeY = col.bottom + 1;
+  const span = 12;
+
+  // The bridge: timber along the island's underside, a stone footing and a sunlamp hung below.
+  for (let i = -3; i <= span; i += 1) {
+    const x = col.x + i;
+    if (world.get(x, bridgeY) === AIR) world.set(x, bridgeY, TIMBER);
+    if (i === 0 || i === span) {
+      for (let h = 1; h <= 2; h += 1) if (world.get(x, bridgeY + h) === AIR) world.set(x, bridgeY + h, STONE);
+    }
+  }
+  if (world.get(col.x - 4, bridgeY + 1) === AIR) world.set(col.x - 4, bridgeY + 1, LAMP);
+  if (world.get(col.x + 9, bridgeY + 1) === AIR) world.set(col.x + 9, bridgeY + 1, LAMP);
+  addCoreAt(game, col.x + 6, bridgeY + 1);
+
+  // The hand stands on the underside, boots to the timber, facing the motes.
+  game.player.place(col.x + 2.4, bridgeY + 1.001);
+  const body = game.player.body;
+  body.onGround = true;
+  body.vy = 0;
+  body.facing = 1;
+  body.coyote = 0;
+
+  // Three shades hunting the lamp, staged so the eye meets them on the right of the mark.
+  game.spawnMote(col.x + 7.4, bridgeY + 3.4, { phase: 1.1 });
+  game.spawnMote(col.x + 10.6, bridgeY + 5.8, { hp: 1, phase: 3.9 });
+  game.spawnMote(col.x + 4.4, bridgeY + 8.2, { phase: 5.4 });
+
+  // A void surge dropping from the ceiling behind the bridge: the floor direction is above.
+  const surge = game.startSurge();
+  if (surge) {
+    surge.x = col.x + 8.2;
+    surge.front = bridgeY - 6.4;
+    surge.dir = 1;
+    surge.age = 1.5;
+    game.run.surgeDanger = 0.62;
+  }
+
+  game.camera.x = clamp((col.x + 1.6) * TILE - VIEW.width * 0.66, 0, world.width * TILE - VIEW.width);
+  game.camera.y = clamp((bridgeY + 4) * TILE - VIEW.height * 0.58, 0, world.height * TILE - VIEW.height);
+
+  for (let i = 0; i < 16; i += 1) {
+    game.particles.mote(col.x - 5 + i * 1.7, bridgeY + 6 - (i % 5) * 1.1);
+  }
+  for (let i = 0; i < 10; i += 1) {
+    game.particles.spark(col.x + 6.5, bridgeY + 1.5, i % 3 === 0 ? '#ffe9a8' : '#b9f6ff', 1, 1.4);
+  }
+  return { mouse: { x: VIEW.width * 0.8, y: VIEW.height * 0.62 } };
+}
+
 function paintMining(game, spot) {
   const { world, run } = game;
   const x = spot.x;
@@ -102,34 +177,6 @@ function findCaveSpot(world) {
     }
   }
   return best;
-}
-
-function stageCover(game) {
-  const { world, run } = game;
-  run.mode = MODE_TITLE;
-  const islands = world.state.midIslands;
-  const island = islands[Math.floor(islands.length * 0.6)] ?? islands[0];
-  const baseY = island ? (island.y - 7) * TILE : 20 * TILE;
-  const baseX = island ? island.x * TILE : (world.width * TILE) / 2;
-  setCamera(game, baseX + 120, baseY + 140);
-  const heroIsland = islands[Math.floor(islands.length * 0.45)] ?? island;
-  if (heroIsland) {
-    const col = heroIsland.columns[Math.min(heroIsland.columns.length - 2, Math.floor(heroIsland.columns.length * 0.75))];
-    if (col) {
-      game.player.place(col.x + 0.15, col.top - PLAYER.height);
-      game.player.body.onGround = true;
-      game.player.facing = 1;
-      // A hero, a lamp and a core on the sky island at the left of the wordmark.
-      if (world.get(col.x - 1, col.top - 1) === AIR) world.set(col.x - 1, col.top - 1, LAMP);
-      if (world.get(col.x + 2, col.top - 1) === AIR) world.set(col.x + 2, col.top - 1, TIMBER);
-      addCoreAt(game, col.x + 3, col.top - 3);
-      for (let i = 0; i < 10; i += 1) game.particles.spark(col.x + 3.5, col.top - 2.5, '#b9f6ff', 1, 1.2);
-    }
-  }
-  for (let i = 0; i < 22; i += 1) {
-    game.particles.mote(baseX / TILE + (i * 0.83) % 34 - 6, baseY / TILE + (i * 1.7) % 16);
-  }
-  return { mouse: { x: 700, y: 420 } };
 }
 
 function stageMine(game) {

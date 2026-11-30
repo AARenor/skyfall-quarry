@@ -17,8 +17,10 @@ import {
   MOSS,
   ORE,
   PLAYER,
+  POINTS,
   RUBBLE,
   STONE,
+  SURGE,
   TIMBER,
   TILE,
   VIEW,
@@ -547,6 +549,138 @@ export function createRenderer(canvas) {
     }
   }
 
+  function drawMotes(game, cam, time) {
+    const b = game.player.body;
+    const lx = b.x + PLAYER.width / 2;
+    const ly = b.y + PLAYER.height / 2;
+    for (const m of game.run.motes) {
+      const x = m.x * TILE - cam.x;
+      const y = m.y * TILE - cam.y;
+      if (x < -90 || x > VIEW.width + 90 || y < -90 || y > VIEW.height + 90) continue;
+      const bob = Math.sin(time * 2.6 + m.phase) * 3;
+      const cy = y + bob;
+      drawGlow(cam, m.x, m.y, 'rgba(122,72,255,0.5)', 62, 0.42 + 0.14 * Math.sin(time * 3.2 + m.phase));
+      // A knot of smoke, in the same square pixels as the blocks.
+      g.globalAlpha = 0.85;
+      pixelDisc(x, cy, 18, '#150c24', 6);
+      g.globalAlpha = 0.9;
+      pixelDisc(x - 5, cy - 3, 13, '#2a1740', 5);
+      pixelDisc(x + 6, cy + 4, 11, '#231338', 5);
+      pixelDisc(x + 1, cy - 2, 8, '#341d52', 4);
+      // Wisps that trail the chase.
+      for (let i = 0; i < 5; i += 1) {
+        const a = time * 1.8 + m.phase + i * 1.26;
+        g.fillStyle = i % 2 === 0 ? 'rgba(123,77,255,0.55)' : 'rgba(90,53,160,0.5)';
+        g.fillRect(Math.round(x + Math.cos(a) * (16 + i * 3)) - 1, Math.round(cy + Math.sin(a) * (13 + i * 2)) - 1, 2 + (i % 2), 2);
+      }
+      // Eyes that follow the lamp.
+      const look = Math.atan2(ly - m.y, lx - m.x);
+      const ex = Math.round(Math.cos(look) * 3);
+      const ey = Math.round(Math.sin(look) * 3);
+      g.fillStyle = '#070410';
+      g.fillRect(Math.round(x - 8), Math.round(cy - 3), 6, 6);
+      g.fillRect(Math.round(x + 2), Math.round(cy - 3), 6, 6);
+      g.fillStyle = m.flash > 0.15 ? '#ffffff' : '#ffb3e6';
+      g.fillRect(Math.round(x - 7 + ex), Math.round(cy - 2 + ey), 3, 3);
+      g.fillRect(Math.round(x + 3 + ex), Math.round(cy - 2 + ey), 3, 3);
+      g.fillStyle = 'rgba(255,180,230,0.35)';
+      g.fillRect(Math.round(x - 9), Math.round(cy - 6), 2, 2);
+      // Health pips: two until the first strike.
+      g.fillStyle = '#c9a6ff';
+      for (let i = 0; i < m.hp; i += 1) g.fillRect(Math.round(x - 3 + i * 6), Math.round(cy + 14), 3, 2);
+      if (m.flash > 0) {
+        g.globalAlpha = m.flash * 0.8;
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.strokeRect(Math.round(x - 20) + 0.5, Math.round(cy - 20) + 0.5, 40, 40);
+        g.globalAlpha = 1;
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  function surgeEdge(x, time, phase) {
+    return Math.sin(x * 0.02 + time * 2.1 + phase) * 8 + Math.sin(x * 0.0075 - time * 1.4) * 14 + Math.sin(x * 0.051 + time * 4.4) * 3;
+  }
+
+  function drawSurge(game, cam, time) {
+    const s = game.run.surge;
+    if (!s) return;
+    const cx = s.x * TILE - cam.x;
+    const half = (s.width / 2) * TILE;
+    const left = cx - half;
+    const right = cx + half;
+    const frontY = s.front * TILE - cam.y;
+    const backY = (s.front + (s.dir < 0 ? SURGE.depth : -SURGE.depth)) * TILE - cam.y;
+    const top = Math.min(frontY, backY);
+    const bottom = Math.max(frontY, backY);
+    if (bottom < -60 || top > VIEW.height + 60) return;
+    const x0 = Math.max(-40, left - 40);
+    const x1 = Math.min(VIEW.width + 40, right + 40);
+    const stepX = 16;
+
+    // The slab itself: bright at the moving face, black at the tail.
+    g.beginPath();
+    g.moveTo(x0, backY);
+    g.lineTo(x1, backY);
+    for (let x = x1; x >= x0; x -= stepX) g.lineTo(x, frontY + surgeEdge(x - cx, time, s.phase));
+    g.closePath();
+    const grad = g.createLinearGradient(0, frontY, 0, backY);
+    grad.addColorStop(0, 'rgba(118,56,186,0.94)');
+    grad.addColorStop(0.16, 'rgba(64,26,104,0.95)');
+    grad.addColorStop(1, 'rgba(5,3,12,0.97)');
+    g.fillStyle = grad;
+    g.fill();
+
+    // A hot, ragged lip on the moving face.
+    g.beginPath();
+    for (let x = x0; x <= x1; x += stepX) {
+      const y = frontY + surgeEdge(x - cx, time, s.phase);
+      if (x === x0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(150,90,255,0.2)';
+    g.lineWidth = 14;
+    g.stroke();
+    g.strokeStyle = 'rgba(222,196,255,0.85)';
+    g.lineWidth = 3;
+    g.stroke();
+
+    // Embers drifting toward the face, and a few eyes in the dark.
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 34; i += 1) {
+      const ex = left + hash2(i, 11) * (right - left);
+      const drift = (time * 0.24 + i * 0.137) % 1;
+      const ey = backY + (frontY - backY) * drift;
+      const sx = Math.round(ex + Math.sin(time * 2 + i) * 5);
+      const sy = Math.round(ey);
+      if (sy < -10 || sy > VIEW.height + 10 || sx < -10 || sx > VIEW.width + 10) continue;
+      g.globalAlpha = 0.3 + 0.5 * Math.abs(Math.sin(time * 3 + i * 1.7));
+      g.fillStyle = i % 4 === 0 ? '#e6d6ff' : i % 3 === 0 ? '#8ff7ff' : '#a06bff';
+      const size = i % 3 === 0 ? 3 : 2;
+      g.fillRect(sx, sy, size, size);
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 3; i += 1) {
+      if (Math.sin(time * 1.1 + i * 1.9) < -0.72) continue;
+      const ex = left + (0.24 + i * 0.26) * (right - left) + Math.sin(time * 0.8 + i * 2) * 14;
+      const ey = backY + (frontY - backY) * (0.4 + i * 0.16) + Math.sin(time * 1.4 + i) * 6;
+      if (ey < -10 || ey > VIEW.height + 10) continue;
+      g.fillStyle = 'rgba(232,206,255,0.9)';
+      g.fillRect(Math.round(ex) - 9, Math.round(ey), 6, 3);
+      g.fillRect(Math.round(ex) + 3, Math.round(ey), 6, 3);
+      g.fillStyle = '#8ff7ff';
+      g.fillRect(Math.round(ex) - 8, Math.round(ey), 2, 3);
+      g.fillRect(Math.round(ex) + 4, Math.round(ey), 2, 3);
+    }
+
+    // A halo at each shoulder so the column reads before it arrives.
+    drawGlow(cam, s.x - s.width / 2, s.front, 'rgba(150,90,255,0.45)', 80, 0.35);
+    drawGlow(cam, s.x + s.width / 2, s.front, 'rgba(150,90,255,0.45)', 80, 0.35);
+  }
+
   function drawPlayer(game, cam, time) {
     const b = game.player.body;
     if (game.run.invuln > 0 && Math.floor(time * 18) % 2 === 0) return;
@@ -625,6 +759,7 @@ export function createRenderer(canvas) {
   function drawAim(game, mouse, cam) {
     if (game.run.mode !== MODE_PLAY) return;
     const cell = game.cellAt(mouse.x, mouse.y);
+    const mote = game.moteAtPointer(mouse.x, mouse.y);
     const b = game.player.body;
     const mx = b.x + PLAYER.width / 2;
     const my = b.y + PLAYER.height / 2;
@@ -656,6 +791,24 @@ export function createRenderer(canvas) {
       g.strokeStyle = 'rgba(220,240,255,0.18)';
       g.lineWidth = 1;
       g.strokeRect(sx + 0.5, sy + 0.5, TILE - 1, TILE - 1);
+    }
+    if (mote) {
+      const mx = mote.x * TILE - cam.x;
+      const my = mote.y * TILE - cam.y;
+      g.strokeStyle = '#c9a6ff';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(mx, my, 26 + Math.sin(game.run.elapsed * 4) * 2, 0, Math.PI * 2);
+      g.stroke();
+      g.font = `11px ${UI_FONT}`;
+      const label = mote.hp > 1 ? 'SHADE MOTE · click to scatter' : 'SHADE MOTE · one more strike';
+      const width = g.measureText(label).width + 12;
+      g.fillStyle = 'rgba(10,5,22,0.84)';
+      g.fillRect(Math.round(mx - width / 2), Math.round(my - 46), width, 16);
+      g.fillStyle = '#e6d6ff';
+      g.textAlign = 'center';
+      g.fillText(label, mx, my - 34);
+      g.textAlign = 'left';
     }
   }
 
@@ -816,6 +969,51 @@ export function createRenderer(canvas) {
     g.fillStyle = ratio < 0.22 ? '#ff7d73' : ratio < 0.5 ? '#ffc85e' : '#7ff0cf';
     g.fillRect(tx + 16, 82, 248 * ratio, 7);
 
+    // Void surge meter: time until the floor sends one, or how close this one is.
+    const vx = VIEW.width - 300;
+    const vy = 120;
+    const surge = run.surge;
+    panel(vx, vy, 280, 82);
+    g.textAlign = 'left';
+    g.font = `10px ${UI_FONT}`;
+    g.fillStyle = surge ? '#ff9c8a' : '#8fe1d8';
+    g.fillText('VOID SURGE', vx + 16, vy + 20);
+    g.textAlign = 'right';
+    g.font = `11px ${UI_FONT}`;
+    g.fillStyle = surge ? '#ffd0a0' : 'rgba(200,230,240,0.66)';
+    const nextIn = Math.max(0, SURGE.period - run.surgeClock);
+    g.fillText(surge ? (surge.dir < 0 ? 'CLIMBING' : 'FALLING') : `NEXT ${timeText(nextIn)}`, vx + 264, vy + 20);
+    const barX = vx + 16;
+    const barY = vy + 30;
+    const barW = 248;
+    g.fillStyle = 'rgba(255,255,255,0.11)';
+    g.fillRect(barX, barY, barW, 12);
+    if (surge) {
+      const danger = Math.max(0, Math.min(1, run.surgeDanger ?? 0));
+      g.fillStyle = danger > 0.66 ? '#ff7d73' : danger > 0.33 ? '#ffb35e' : '#c9a6ff';
+      g.fillRect(barX, barY, Math.max(2, barW * danger), 12);
+      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.fillRect(barX, barY, Math.max(2, barW * danger), 2);
+      g.textAlign = 'left';
+      g.font = `10px ${UI_FONT}`;
+      g.fillStyle = danger > 0.6 ? '#ffd0a0' : 'rgba(220,240,248,0.7)';
+      g.fillText(`${Math.round(danger * 100)}% TO YOUR LAMP`, barX, vy + 62);
+      g.textAlign = 'right';
+      g.fillStyle = '#c9a6ff';
+      g.fillText(`${run.motes.length} MOTES`, vx + 264, vy + 62);
+    } else {
+      const charge = Math.max(0, Math.min(1, run.surgeClock / SURGE.period));
+      g.fillStyle = 'rgba(125,226,210,0.45)';
+      g.fillRect(barX, barY, Math.max(1, barW * charge), 12);
+      g.textAlign = 'left';
+      g.font = `10px ${UI_FONT}`;
+      g.fillStyle = 'rgba(220,240,248,0.68)';
+      g.fillText(`${run.motes.length} MOTES · ${run.moteKills} FELLED`, barX, vy + 62);
+      g.textAlign = 'right';
+      g.fillStyle = '#8fe1d8';
+      g.fillText('ALL QUIET', vx + 264, vy + 62);
+    }
+
     // Hotbar.
     const slots = 3;
     const slotSize = 68;
@@ -853,7 +1051,7 @@ export function createRenderer(canvas) {
       g.textAlign = 'center';
       g.font = `12px ${UI_FONT}`;
       g.fillStyle = 'rgba(233,250,255,0.72)';
-      g.fillText('LEFT CLICK mine  ·  RIGHT CLICK build  ·  SPACE leap  ·  the bell flips gravity', VIEW.width / 2, VIEW.height - 114);
+      g.fillText('LEFT CLICK mine or scatter a mote  ·  RIGHT CLICK build  ·  SPACE leap  ·  the bell flips gravity', VIEW.width / 2, VIEW.height - 114);
     }
 
     // Pickup message.
@@ -883,6 +1081,17 @@ export function createRenderer(canvas) {
       g.globalAlpha = 1;
     }
 
+    // Five-second warning for the surge, separate from the bell's warning.
+    if (!run.surge && run.surgeClock > SURGE.period - SURGE.warning && run.bannerTime <= 0) {
+      const pulse = 0.55 + 0.45 * Math.sin(run.elapsed * 6);
+      g.globalAlpha = pulse;
+      g.textAlign = 'center';
+      g.font = `bold 14px ${UI_FONT}`;
+      g.fillStyle = '#d9b6ff';
+      g.fillText(`VOID SURGE IN ${Math.ceil(SURGE.period - run.surgeClock)}s  ·  LEAVE THE FLOOR`, VIEW.width / 2, 204);
+      g.globalAlpha = 1;
+    }
+
     // Gravity-flip banner.
     if (run.bannerTime > 0 && run.banner) {
       const k = Math.min(1, run.bannerTime / 0.6);
@@ -909,6 +1118,10 @@ export function createRenderer(canvas) {
   }
 
   function drawTitle(game, best) {
+    if (game.run.coverShowcase) {
+      drawCoverTitle(game, best);
+      return;
+    }
     const t = game.run.elapsed;
     g.fillStyle = 'rgba(4,6,16,0.34)';
     g.fillRect(0, 0, VIEW.width, VIEW.height);
@@ -967,19 +1180,19 @@ export function createRenderer(canvas) {
       {
         title: 'MINE',
         kicker: 'LEFT CLICK',
-        lines: ['Break turf, slate and lumen ore.', 'Ore cracks into sunlamp fuel.'],
+        lines: ['Break turf, slate and lumen ore.', 'Click a shade mote to scatter it.'],
         icon: 'pick',
       },
       {
         title: 'BUILD',
         kicker: 'RIGHT CLICK',
-        lines: ['Raise timber, stone and sunlamps.', 'Shelters and bridges, either way up.'],
+        lines: ['Raise timber, stone and sunlamps.', 'Bridges hold under either gravity.'],
         icon: 'build',
       },
       {
         title: 'FLIP',
         kicker: 'EVERY 45 SECONDS',
-        lines: ['The sky becomes the floor.', 'Each aether core turns it again.'],
+        lines: ['The sky becomes the floor every 45s.', 'Every 30s the void surges up.'],
         icon: 'flip',
       },
     ];
@@ -1050,6 +1263,153 @@ export function createRenderer(canvas) {
     g.textBaseline = 'alphabetic';
   }
 
+  /** The cover: a left-hand wordmark and threat brief beside a staged bridge and surge. */
+  function drawCoverTitle(game, best) {
+    const t = game.run.elapsed;
+    const veil = g.createLinearGradient(0, 0, VIEW.width * 0.8, 0);
+    veil.addColorStop(0, 'rgba(4,6,16,0.95)');
+    veil.addColorStop(0.55, 'rgba(4,6,16,0.85)');
+    veil.addColorStop(1, 'rgba(4,6,16,0)');
+    g.fillStyle = veil;
+    g.fillRect(0, 0, VIEW.width, VIEW.height);
+    const topGrad = g.createLinearGradient(0, 0, 0, 112);
+    topGrad.addColorStop(0, 'rgba(4,6,16,0.85)');
+    topGrad.addColorStop(1, 'rgba(4,6,16,0)');
+    g.fillStyle = topGrad;
+    g.fillRect(0, 0, VIEW.width, 112);
+    const bottomGrad = g.createLinearGradient(0, VIEW.height - 92, 0, VIEW.height);
+    bottomGrad.addColorStop(0, 'rgba(4,6,16,0)');
+    bottomGrad.addColorStop(1, 'rgba(4,6,16,0.9)');
+    g.fillStyle = bottomGrad;
+    g.fillRect(0, VIEW.height - 92, VIEW.width, 92);
+
+    const x = 66;
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
+    g.font = `11px ${UI_FONT}`;
+    g.fillStyle = '#8fe1d8';
+    g.fillText('A GRAVITY-SHIFTING BLOCK EXPEDITION', x, 60);
+
+    // Wordmark, left of the scene.
+    g.font = "900 82px 'Arial Black', Impact, 'DejaVu Sans Mono', monospace";
+    g.lineWidth = 9;
+    g.strokeStyle = '#091220';
+    g.strokeText('SKYFALL', x, 150);
+    const wordGrad = g.createLinearGradient(0, 78, 0, 156);
+    wordGrad.addColorStop(0, '#f4ffff');
+    wordGrad.addColorStop(0.55, '#b9f6ff');
+    wordGrad.addColorStop(1, '#62c9ce');
+    g.fillStyle = wordGrad;
+    g.fillText('SKYFALL', x, 150);
+    g.font = "900 44px 'Arial Black', Impact, 'DejaVu Sans Mono', monospace";
+    g.lineWidth = 7;
+    g.strokeStyle = '#091220';
+    g.strokeText('QUARRY', x + 2, 202);
+    const gold = g.createLinearGradient(0, 168, 0, 210);
+    gold.addColorStop(0, '#fff0b0');
+    gold.addColorStop(1, '#e3a33f');
+    g.fillStyle = gold;
+    g.fillText('QUARRY', x + 2, 202);
+    g.fillStyle = 'rgba(255,235,190,0.8)';
+    g.fillRect(x, 224, 392, 1);
+    g.font = `13px ${UI_FONT}`;
+    g.fillStyle = 'rgba(233,250,255,0.88)';
+    g.fillText('Mine the sky. Build the bridge.', x, 250);
+    g.fillText('Outrun the void.', x, 270);
+
+    // Three threats with small procedural glyphs.
+    const notes = [
+      { icon: 'mote', title: 'SHADE MOTES', line: 'They chase your lamp. Click to scatter them.', tag: `+${POINTS.mote + POINTS.moteKill}` },
+      { icon: 'surge', title: 'VOID SURGE', line: 'Every 30s it climbs out of the floor.', tag: `+${POINTS.surge}` },
+      { icon: 'bell', title: 'GRAVITY BELL', line: 'The ceiling becomes the floor. Build both ways.', tag: '45s' },
+    ];
+    let ny = 310;
+    for (const note of notes) {
+      drawThreatIcon(note.icon, x + 14, ny + 12, t);
+      g.textAlign = 'left';
+      g.font = `bold 13px ${UI_FONT}`;
+      g.fillStyle = '#eafffb';
+      g.fillText(note.title, x + 42, ny + 8);
+      g.textAlign = 'right';
+      g.font = `10px ${UI_FONT}`;
+      g.fillStyle = '#ffd98a';
+      g.fillText(note.tag, x + 392, ny + 8);
+      g.textAlign = 'left';
+      g.font = `11px ${UI_FONT}`;
+      g.fillStyle = 'rgba(222,242,248,0.72)';
+      g.fillText(note.line, x + 42, ny + 25);
+      ny += 48;
+    }
+
+    // Call to action, above the field notes.
+    const pulse = 0.55 + 0.45 * Math.sin(t * 3.2);
+    const by = 462;
+    g.fillStyle = `rgba(78,230,207,${0.1 + pulse * 0.07})`;
+    g.fillRect(x - 5, by - 5, 402, 60);
+    g.strokeStyle = `rgba(143,247,255,${0.5 + pulse * 0.4})`;
+    g.lineWidth = 2;
+    g.strokeRect(x + 0.5, by + 0.5, 391, 49);
+    g.fillStyle = 'rgba(8,20,28,0.86)';
+    g.fillRect(x + 3, by + 3, 386, 44);
+    g.font = `bold 20px ${UI_FONT}`;
+    g.fillStyle = '#eafffb';
+    g.fillText('PRESS SPACE  ·  DROP IN', x + 18, by + 31);
+    g.font = `10px ${UI_FONT}`;
+    g.fillStyle = 'rgba(190,240,235,0.7)';
+    g.fillText('or click anywhere', x + 18, by + 45);
+
+    g.font = `11px ${UI_FONT}`;
+    g.fillStyle = 'rgba(219,240,244,0.7)';
+    g.fillText('A / D move  ·  SPACE leap  ·  LEFT click  ·  RIGHT build  ·  R restart', x, 548);
+    if (best > 0) {
+      g.fillStyle = 'rgba(255,225,160,0.85)';
+      g.fillText(`BEST SCORE ${fmt(best)}`, x, 570);
+    }
+
+    g.textAlign = 'right';
+    g.font = `10px ${UI_FONT}`;
+    g.fillStyle = 'rgba(200,225,235,0.45)';
+    g.fillText('no images · no network · procedural art and synth audio', VIEW.width - 24, VIEW.height - 18);
+    g.textAlign = 'left';
+    g.fillText('v1.1  ·  SKYFALL QUARRY', 24, VIEW.height - 18);
+  }
+
+  function drawThreatIcon(kind, x, y, t) {
+    if (kind === 'mote') {
+      g.fillStyle = '#1a0f2b';
+      g.fillRect(x - 10, y - 8, 20, 16);
+      g.fillStyle = '#2a1740';
+      g.fillRect(x - 14, y - 4, 28, 8);
+      g.fillStyle = '#7b4dff';
+      g.fillRect(x - 12, y - 2, 3, 3);
+      g.fillRect(x + 9, y - 2, 3, 3);
+      g.fillStyle = '#ffb3e6';
+      g.fillRect(x - 7, y - 3, 4, 4);
+      g.fillRect(x + 3, y - 3, 4, 4);
+    } else if (kind === 'surge') {
+      const bob = Math.sin(t * 3) * 2;
+      g.fillStyle = 'rgba(112,52,178,0.85)';
+      g.fillRect(x - 13, y - 2 + bob, 26, 14);
+      g.fillStyle = '#d9b6ff';
+      g.fillRect(x - 13, y - 3 + bob, 26, 2);
+      g.fillStyle = '#8ff7ff';
+      g.fillRect(x - 8, y + 5 + bob, 2, 2);
+      g.fillRect(x + 4, y + 8 + bob, 2, 2);
+    } else {
+      g.strokeStyle = '#d9b6ff';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(x, y + 10);
+      g.lineTo(x, y - 8);
+      g.moveTo(x - 7, y);
+      g.lineTo(x, y - 8);
+      g.lineTo(x + 7, y);
+      g.stroke();
+      g.fillStyle = '#ffd98a';
+      g.fillRect(x - 3, y + 11, 6, 3);
+    }
+  }
+
   function drawCardIcon(kind, x, y, t) {
     if (kind === 'pick') {
       g.save();
@@ -1095,7 +1455,7 @@ export function createRenderer(canvas) {
     g.fillStyle = 'rgba(3,5,13,0.66)';
     g.fillRect(0, 0, VIEW.width, VIEW.height);
     const w = 700;
-    const h = run.mode === MODE_WON ? 390 : 360;
+    const h = run.mode === MODE_PAUSED ? 360 : 400;
     const x = VIEW.width / 2 - w / 2;
     const y = VIEW.height / 2 - h / 2 - 10;
     panel(x, y, w, h, { fill: 'rgba(7,11,24,0.94)', border: 'rgba(143,247,255,0.5)', lineWidth: 2 });
@@ -1114,33 +1474,41 @@ export function createRenderer(canvas) {
       g.fillText(`All ${CORES} aether cores recovered  ·  the quarry is yours`, VIEW.width / 2, y + 166);
       g.font = `14px ${UI_FONT}`;
       g.fillStyle = 'rgba(220,242,248,0.78)';
-      g.fillText(`TIME ${timeText(run.time)}      SCORE ${fmt(run.score)}      FLIPS ${run.flips}`, VIEW.width / 2, y + 208);
-      g.fillText(`${run.dug} blocks mined   ·   ${run.placed} blocks placed   ·   ${run.health} hearts left`, VIEW.width / 2, y + 234);
+      g.fillText(`TIME ${timeText(run.time)}      SCORE ${fmt(run.score)}      FLIPS ${run.flips}`, VIEW.width / 2, y + 204);
+      g.fillText(`${run.dug} blocks mined   ·   ${run.placed} built   ·   ${run.health} hearts left`, VIEW.width / 2, y + 228);
+      g.fillText(`${run.moteKills} shade motes felled   ·   ${run.surgeCount} void surges survived`, VIEW.width / 2, y + 252);
       if (best > 0) {
         g.fillStyle = '#ffd98a';
-        g.fillText(`BEST SCORE ${fmt(best)}`, VIEW.width / 2, y + 266);
+        g.fillText(`BEST SCORE ${fmt(best)}`, VIEW.width / 2, y + 278);
       }
     } else if (run.mode === MODE_LOST) {
       g.font = `bold 18px ${UI_FONT}`;
       g.fillStyle = '#ff9c8a';
       g.fillText('RUN OVER', VIEW.width / 2, y + 56);
+      const reason = run.reason || 'The sky had other plans';
       g.font = `bold 38px ${UI_FONT}`;
+      if (g.measureText(reason).width > 630) g.font = `bold 27px ${UI_FONT}`;
       g.fillStyle = '#f4fdff';
-      g.fillText(run.reason || 'The sky had other plans', VIEW.width / 2, y + 112);
+      g.fillText(reason, VIEW.width / 2, y + 112);
       g.font = `16px ${UI_FONT}`;
       g.fillStyle = '#e1f6fa';
       g.fillText(`${run.cores} of ${CORES} cores  ·  score ${fmt(run.score)}  ·  ${timeText(run.time)}`, VIEW.width / 2, y + 160);
       g.fillStyle = 'rgba(210,238,244,0.7)';
       g.font = `13px ${UI_FONT}`;
-      const tip = run.reason.includes('void')
-        ? 'The bell turns gravity every 45s. Watch the clock; the sky becomes the floor.'
-        : run.reason.includes('rubble')
-          ? 'Rubble falls both ways. A timber roof, or a stone floor overhead, is a shelter.'
-          : 'Aether cores sit on both the ground and the ceiling. Mind the gaps between islands.';
-      wrapText(tip, VIEW.width / 2, y + 196, 560, 20);
+      const tip = run.reason.includes('void surge')
+        ? 'The void climbs every 30s. Slip sideways out of its column, or turn the bell before it reaches you.'
+        : run.reason.includes('shade')
+          ? 'Shade motes pass through stone. Aim at one and click to scatter it before it touches your lamp.'
+          : run.reason.includes('void')
+            ? 'The bell turns gravity every 45s. Watch the clock; the sky becomes the floor.'
+            : run.reason.includes('rubble')
+              ? 'Rubble falls both ways. A timber roof, or a stone floor overhead, is a shelter.'
+              : 'Aether cores sit on both the ground and the ceiling. Mind the gaps between islands.';
+      wrapText(tip, VIEW.width / 2, y + 192, 580, 20);
       g.fillStyle = '#ffd98a';
       g.font = `14px ${UI_FONT}`;
-      g.fillText(`${run.dug} blocks mined  ·  ${run.placed} built  ·  ${run.flips} gravity flips`, VIEW.width / 2, y + 254);
+      g.fillText(`${run.dug} blocks mined  ·  ${run.placed} built  ·  ${run.moteKills} motes felled`, VIEW.width / 2, y + 246);
+      g.fillText(`${run.surgeCount} void surges survived  ·  ${run.flips} gravity flips`, VIEW.width / 2, y + 270);
     } else {
       g.font = "900 54px 'Arial Black', Impact, 'DejaVu Sans Mono', monospace";
       g.fillStyle = '#eafffb';
@@ -1151,19 +1519,35 @@ export function createRenderer(canvas) {
       g.fillText(`Cores ${run.cores} / ${CORES}   ·   score ${fmt(run.score)}   ·   ${timeText(run.gravityTimer)} to the flip`, VIEW.width / 2, y + 196);
     }
     const pulse = 0.6 + 0.4 * Math.sin(run.elapsed * 3);
-    g.font = `bold 20px ${UI_FONT}`;
-    g.fillStyle = run.mode === MODE_PAUSED ? '#8ff7ff' : '#ffd98a';
-    g.globalAlpha = pulse;
-    g.fillText(
-      run.mode === MODE_PAUSED ? 'PRESS P OR SPACE TO CONTINUE' : 'PRESS SPACE TO DIVE AGAIN',
-      VIEW.width / 2,
-      y + h - 54,
-    );
-    g.globalAlpha = 1;
-    if (run.mode !== MODE_PAUSED) {
+    g.textAlign = 'center';
+    if (run.mode === MODE_PAUSED) {
+      g.font = `bold 20px ${UI_FONT}`;
+      g.fillStyle = '#8ff7ff';
+      g.globalAlpha = pulse;
+      g.fillText('PRESS P OR SPACE TO CONTINUE', VIEW.width / 2, y + h - 54);
+      g.globalAlpha = 1;
       g.font = `11px ${UI_FONT}`;
       g.fillStyle = 'rgba(210,238,244,0.55)';
-      g.fillText('R also restarts. A new world is seeded each dive.', VIEW.width / 2, y + h - 30);
+      g.fillText('R abandons this run and seeds a new quarry.', VIEW.width / 2, y + h - 28);
+    } else {
+      // A key-cap restart prompt: the one control a run's end must make obvious.
+      const keyY = y + h - 92;
+      g.globalAlpha = 0.75 + 0.25 * pulse;
+      g.fillStyle = 'rgba(255,225,160,0.16)';
+      g.fillRect(VIEW.width / 2 - 22, keyY - 22, 44, 44);
+      g.strokeStyle = '#ffd98a';
+      g.lineWidth = 2;
+      g.strokeRect(VIEW.width / 2 - 21.5, keyY - 21.5, 43, 43);
+      g.font = `bold 22px ${UI_FONT}`;
+      g.fillStyle = '#ffe9b8';
+      g.fillText('R', VIEW.width / 2, keyY + 8);
+      g.globalAlpha = 1;
+      g.font = `bold 18px ${UI_FONT}`;
+      g.fillStyle = '#ffd98a';
+      g.fillText('RESTART', VIEW.width / 2, keyY + 48);
+      g.font = `11px ${UI_FONT}`;
+      g.fillStyle = 'rgba(210,238,244,0.6)';
+      g.fillText('SPACE or ENTER also seeds a fresh quarry  ·  best score is kept', VIEW.width / 2, keyY + 68);
     }
     g.textAlign = 'left';
   }
@@ -1193,6 +1577,17 @@ export function createRenderer(canvas) {
       g.fillStyle = `rgba(80,20,90,${run.skyMix * 0.05})`;
       g.fillRect(0, 0, VIEW.width, VIEW.height);
     }
+    // The floor side of the screen bruises violet as the surge closes in.
+    const danger = run.surgeDanger ?? 0;
+    if (danger > 0.35) {
+      const a = (danger - 0.35) * 0.5;
+      const below = run.gravity > 0;
+      const tint = g.createLinearGradient(0, below ? VIEW.height : 0, 0, below ? VIEW.height * 0.4 : VIEW.height * 0.6);
+      tint.addColorStop(0, `rgba(112,40,160,${a})`);
+      tint.addColorStop(1, 'rgba(112,40,160,0)');
+      g.fillStyle = tint;
+      g.fillRect(0, 0, VIEW.width, VIEW.height);
+    }
   }
 
   function drawVignette() {
@@ -1220,7 +1615,9 @@ export function createRenderer(canvas) {
     drawTiles(game, cam, game.run.elapsed);
     drawLights(game, cam, game.run.elapsed);
     drawCores(game, cam, game.run.elapsed);
+    drawMotes(game, cam, game.run.elapsed);
     drawPlayer(game, cam, game.run.elapsed);
+    drawSurge(game, cam, game.run.elapsed);
     game.particles.draw(g, cam, game.run.elapsed);
     drawAim(game, mouse, cam);
     drawFlash(game);
