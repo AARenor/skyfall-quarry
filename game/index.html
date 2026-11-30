@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyfall Quarry</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #080a16; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; image-rendering: pixelated; cursor: crosshair; }
+  noscript { position: fixed; inset: 0; display: grid; place-items: center; color: #ffe9b8; font: 18px monospace; }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="720" aria-label="Skyfall Quarry: mine blocks, build bridges and shelters, and seize eight aether cores while gravity flips every 45 seconds"></canvas>
+<noscript>Skyfall Quarry needs JavaScript.</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
