@@ -1002,11 +1002,11 @@ export function createRenderer(canvas) {
     panel(20, 18, 268, 96);
     g.textAlign = 'left';
     g.fillStyle = '#9ff7e2';
-    g.font = `bold 14px ${UI_FONT}`;
+    g.font = `bold 16px ${UI_FONT}`;
     g.fillText('VITALS', 34, 36);
     for (let i = 0; i < MAX_HEALTH; i += 1) drawHeart(38 + i * 26, 46, i < run.health, 4);
     g.fillStyle = '#f4fcff';
-    g.font = `bold 26px ${UI_FONT}`;
+    g.font = `bold 34px ${UI_FONT}`;
     g.fillText(`SCORE ${fmt(run.score)}`, 34, 100);
 
     // Cores.
@@ -1014,7 +1014,7 @@ export function createRenderer(canvas) {
     panel(VIEW.width / 2 - cw / 2, 18, cw, 74);
     g.textAlign = 'center';
     g.fillStyle = '#e6cfff';
-    g.font = `bold 14px ${UI_FONT}`;
+    g.font = `bold 16px ${UI_FONT}`;
     g.fillText('AETHER CORES', VIEW.width / 2, 36);
     for (let i = 0; i < CORES; i += 1) {
       const x = VIEW.width / 2 - (CORES - 1) * 22 + i * 44;
@@ -1032,7 +1032,7 @@ export function createRenderer(canvas) {
     panel(tx, 18, 280, 92);
     g.textAlign = 'left';
     g.fillStyle = run.gravityTimer < 10 ? '#ff9c7a' : '#9ff7e2';
-    g.font = `bold 14px ${UI_FONT}`;
+    g.font = `bold 16px ${UI_FONT}`;
     g.fillText('GRAVITY CLOCK', tx + 16, 36);
     const up = run.gravity < 0;
     g.fillStyle = up ? '#b58cff' : '#ffd27a';
@@ -1049,17 +1049,17 @@ export function createRenderer(canvas) {
     g.closePath();
     g.fill();
     g.fillStyle = '#fbfdff';
-    g.font = `bold 34px ${UI_FONT}`;
+    g.font = `bold 40px ${UI_FONT}`;
     g.fillText(timeText(run.gravityTimer), tx + 62, 64);
     g.textAlign = 'right';
     g.font = `bold 12px ${UI_FONT}`;
     g.fillStyle = up ? '#e6cfff' : '#ffe6b3';
-    g.fillText(up ? 'FALLING  UP' : 'FALLING  DOWN', tx + 264, 62);
+    g.fillText(up ? 'FALLING  UP' : 'FALLING  DOWN', tx + 264, 84);
     const ratio = Math.max(0, Math.min(1, run.gravityTimer / 45));
     g.fillStyle = 'rgba(255,255,255,0.16)';
-    g.fillRect(tx + 16, 82, 248, 8);
+    g.fillRect(tx + 16, 94, 248, 6);
     g.fillStyle = ratio < 0.22 ? '#ff7d73' : ratio < 0.5 ? '#ffc85e' : '#7ff0cf';
-    g.fillRect(tx + 16, 82, 248 * ratio, 8);
+    g.fillRect(tx + 16, 94, 248 * ratio, 6);
 
     // Void surge meter: time until the floor sends one, or how close this one is.
     const vx = VIEW.width - 300;
@@ -1429,7 +1429,7 @@ export function createRenderer(canvas) {
     g.fillStyle = 'rgba(255,235,190,0.8)';
     g.fillRect(x, 244, 392, 1);
     // One line of consequence: the twist, stated plainly.
-    g.font = `bold 13px ${UI_FONT}`;
+    g.font = `bold 17px ${UI_FONT}`;
     g.fillStyle = '#ffe1a0';
     g.fillText('GRAVITY FLIPS, UNBRACED BUILDS FALL UP', x, 268);
 
