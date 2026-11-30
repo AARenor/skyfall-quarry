@@ -1,6 +1,6 @@
 // Boot and the one loop. The title waits for a key or click; play advances in fixed 1/60 s steps
 // with the mouse as the aim; the HUD and the cards tell the rest. ?seed=N fixes the world, and
-// ?shot=cover|mine|flip|island stages a deterministic scene, paints it twice and sets
+// ?shot=cover|mine|flip|island|win stages a deterministic scene, paints it twice and sets
 // window.__shotReady for a screenshot harness.
 import { BEST_KEY, STEP, VIEW } from './config.js';
 import { createRandom } from './random.js';

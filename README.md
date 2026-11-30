@@ -44,4 +44,5 @@ mkdir -p /tmp/mfout && MAKEFUN_OUTPUT_DIR=/tmp/mfout node main.ts
 `main.ts` copies `game/` and `screenshots/` into the output directory and writes `dossier.json`.
 
 Screenshot scenes are staged by query, all with `&seed=7`: `?shot=cover` (title, shaded motes and a
-void surge over an inverted bridge), `?shot=mine`, `?shot=flip`, `?shot=island`.
+void surge over an inverted bridge), `?shot=mine`, `?shot=flip`, `?shot=island`, and `?shot=win`
+(the 8 of 8 cores victory card over the finished sky bridge, with its restart prompt).

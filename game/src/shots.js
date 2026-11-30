@@ -1,4 +1,4 @@
-// Deterministic screenshot scenes behind ?shot=cover|mine|flip|island. Each one builds a real
+// Deterministic screenshot scenes behind ?shot=cover|mine|flip|island|win. Each one builds a real
 // state from the seeded world and stages the camera, blocks, particles and HUD, then the renderer
 // paints it twice and sets window.__shotReady. No scene waits for a click or a timer.
 import {
@@ -16,7 +16,7 @@ import {
   TILE,
   VIEW,
 } from './config.js';
-import { MODE_PLAY, MODE_TITLE } from './game.js';
+import { MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
 import { clamp } from './random.js';
 
 function setCamera(game, tx, ty) {
@@ -296,6 +296,97 @@ function stageIsland(game) {
 }
 
 /**
+ * The win: all eight cores recovered, the last pickup still ringing, the quarry hand standing on
+ * the underside of a bridged sky island while the violet sky keeps falling upward. The renderer's
+ * victory card carries the 8 of 8 line, the final score, flips, surges survived and the R restart
+ * prompt; this scene supplies the real world and light behind it.
+ */
+function stageWin(game) {
+  const { world, run } = game;
+  const islands = world.state.midIslands;
+  const island = islands[Math.floor(islands.length / 2)] ?? islands[0] ?? null;
+
+  run.mode = MODE_WON;
+  run.gravity = -1;
+  run.skyMix = 1;
+  run.gravityTimer = 18.6;
+  run.cores = CORES;
+  run.health = 3;
+  run.score = 9340;
+  run.time = 331;
+  run.elapsed = 22;
+  run.flips = 7;
+  run.dug = 188;
+  run.placed = 74;
+  run.moteHits = 2;
+  run.moteKills = 14;
+  run.surgeCount = 9;
+  run.surgeHits = 1;
+  run.banner = '';
+  run.bannerTime = 0;
+  run.message = '';
+  run.messageTime = 0;
+  run.flipFlash = 0;
+  run.shake = 0;
+  run.reason = '';
+  run.digCell = { x: -99, y: -99 };
+  run.digProgress = 0;
+  run.swing = 0;
+  run.target = { x: 0, y: 0, valid: false };
+  run.surge = null;
+  run.surgeClock = 7.3;
+  run.surgeDanger = 0;
+  run.motes.length = 0;
+  run.moteClock = 30;
+
+  // Every core is in the quarry hand's pouch: no pickup glints left in the world.
+  for (const core of world.state.cores) {
+    core.taken = true;
+    if (world.get(core.x, core.y) === CORE) world.set(core.x, core.y, AIR);
+  }
+  world.state.cores.length = 0;
+
+  if (!island) return { mouse: { x: VIEW.width * 0.7, y: VIEW.height * 0.8 } };
+  const col = island.columns[Math.floor(island.columns.length * 0.5)] ?? { x: island.x, top: island.y, bottom: island.y + 4 };
+  const bridgeY = col.bottom + 1;
+
+  // A finished bridge under the island, hung with sunlamps: the last fall upward has a floor.
+  for (let i = -7; i <= 11; i += 1) {
+    const x = col.x + i;
+    if (world.get(x, bridgeY) === AIR) world.set(x, bridgeY, TIMBER);
+  }
+  for (const dx of [-6, -1, 5, 10]) {
+    const x = col.x + dx;
+    if (world.get(x, bridgeY + 1) === AIR) world.set(x, bridgeY + 1, LAMP);
+  }
+  if (world.get(col.x - 7, bridgeY + 1) === AIR) world.set(col.x - 7, bridgeY + 1, STONE);
+  if (world.get(col.x + 11, bridgeY + 1) === AIR) world.set(col.x + 11, bridgeY + 1, STONE);
+
+  game.player.place(col.x - 3 + 0.14, bridgeY + 1.001);
+  const body = game.player.body;
+  body.onGround = true;
+  body.vy = 0;
+  body.facing = 1;
+  body.coyote = 0;
+
+  // Frame the bridge low, so the card sits over the island and the hand stands in the open below it.
+  game.camera.x = clamp(col.x * TILE - 240, 0, world.width * TILE - VIEW.width);
+  game.camera.y = clamp(bridgeY * TILE - 616, 0, world.height * TILE - VIEW.height);
+
+  // The last pickup's ring, still widening where the core was seized, and warm sparks off the lamps.
+  const burst = { x: col.x + 1.5, y: bridgeY - 0.2 };
+  game.particles.ring(burst.x, burst.y, '#d9b6ff', 34, 6);
+  game.particles.ring(burst.x, burst.y, '#8ff7ff', 22, 3.6);
+  game.particles.ring(col.x - 3 + 0.36, bridgeY + 1.4, '#ffe9a8', 14, 2.4);
+  for (let i = 0; i < 26; i += 1) {
+    game.particles.spark(burst.x, burst.y, i % 3 === 0 ? '#ffe9a8' : '#b9f6ff', 1, 2.2 + (i % 4) * 0.4);
+  }
+  for (let i = 0; i < 10; i += 1) game.particles.mote(col.x - 8 + i * 2.2, bridgeY + 2.6 - (i % 4) * 0.9);
+
+  return { mouse: { x: VIEW.width * 0.5, y: VIEW.height * 0.82 } };
+}
+
+/**
  * Set `game` to the named deterministic scene. Unknown names fall back to the cover.
  * Returns the pointer position to draw an aim highlight from.
  */
@@ -309,6 +400,8 @@ export function stageShot(name, game) {
       return stageFlip(game);
     case 'island':
       return stageIsland(game);
+    case 'win':
+      return stageWin(game);
     case 'cover':
     default:
       return stageCover(game);

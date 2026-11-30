@@ -1509,10 +1509,10 @@ export function createRenderer(canvas) {
       diamond(VIEW.width / 2 + 220, y + 104, 15, '#8ff7ff', '#d9b6ff');
       g.font = `16px ${UI_FONT}`;
       g.fillStyle = '#e9fbff';
-      g.fillText(`All ${CORES} aether cores recovered  ·  the quarry is yours`, VIEW.width / 2, y + 166);
+      g.fillText(`${run.cores} of ${CORES} aether cores recovered  ·  the quarry is yours`, VIEW.width / 2, y + 166);
       g.font = `14px ${UI_FONT}`;
       g.fillStyle = 'rgba(220,242,248,0.78)';
-      g.fillText(`TIME ${timeText(run.time)}      SCORE ${fmt(run.score)}      FLIPS ${run.flips}`, VIEW.width / 2, y + 204);
+      g.fillText(`TIME ${timeText(run.time)}   ·   FINAL SCORE ${fmt(run.score)}   ·   FLIPS ${run.flips}`, VIEW.width / 2, y + 204);
       g.fillText(`${run.dug} blocks mined   ·   ${run.placed} built   ·   ${run.health} hearts left`, VIEW.width / 2, y + 228);
       g.fillText(`${run.moteKills} shade motes felled   ·   ${run.surgeCount} void surges survived`, VIEW.width / 2, y + 252);
       if (best > 0) {
