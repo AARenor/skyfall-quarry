@@ -1049,10 +1049,10 @@ export function createRenderer(canvas) {
     g.closePath();
     g.fill();
     g.fillStyle = '#fbfdff';
-    g.font = `bold 40px ${UI_FONT}`;
+    g.font = `bold 34px ${UI_FONT}`;
     g.fillText(timeText(run.gravityTimer), tx + 62, 64);
     g.textAlign = 'right';
-    g.font = `bold 15px ${UI_FONT}`;
+    g.font = `bold 12px ${UI_FONT}`;
     g.fillStyle = up ? '#e6cfff' : '#ffe6b3';
     g.fillText(up ? 'FALLING  UP' : 'FALLING  DOWN', tx + 264, 62);
     const ratio = Math.max(0, Math.min(1, run.gravityTimer / 45));
